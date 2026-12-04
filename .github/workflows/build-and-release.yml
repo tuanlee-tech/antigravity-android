@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. v2.4.7)'
+        description: 'Release Tag (e.g. v2.4.8)'
         required: false
-        default: 'v2.4.7'
+        default: 'v2.4.8'
       draft:
         description: 'Create Draft Release'
         type: boolean
@@ -148,6 +148,7 @@ jobs:
 
             ### Key Highlights in this Release
 
+            * **Antigravity Core & Web UI 2.38.0 Upgrade (v2.4.8):** Upgrades the embedded ARM64 `language_server` (`go1.28-20261102-RC01`) and web frontend assets (including `symbols-icons` and `shiki_worker.js`) to official **2.38.0**, alongside updated ARM64 binary patches (`crash_suppressor`, `sigill_handler`, `resolv_redirect`, `openat2`) and `web/patch_main.py` patterns for Desktop Mode, UI Scale, and the `/storage/emulated/0/Documents` folder picker.
             * **Background Agent Completion & Input Notifications (v2.4.7):** Native `AgentStatusWatcher` + `AgentNotifier` (`agy_agent_alerts` high-importance channel) plus a token-verified `window.Notification` bridge (`notifyAgentEvent`) deliver system notifications when an agent finishes or requires user approval/input—even on the home screen or in another app—with Android 13+ `POST_NOTIFICATIONS` permission handling and tap-to-open back into `MainActivity`.
             * **Compact Mobile Login Form (v2.4.7):** Constrains `.entrance-auth-panel`, `.entrance-title`, `[class~="w-[480px]"]` (`calc(100vw - 40px)`, `max-width: 340px`), and `#advanced-sso-panel` on mobile viewports so the login/onboarding card stays cleanly inside the screen without affecting Desktop Mode.
             * **Zero-Python Termux `git` ELF Shell Patching & `pkg` Bridge Fix:** Patches hardcoded `/data/data/com.termux/files/usr/bin/sh\0` inside `git` and `git-remote-http` ELF binaries in-place to `/system/bin/sh\0` purely in Java (`TermuxElfShellPatcher`) and Bash (`patch_elf_shell` in `pkg` & `agy-fix-paths`), plus exports `GODEBUG="netdns=cgo"` and `GIT_*` variables in `pkg` runtime bridges.

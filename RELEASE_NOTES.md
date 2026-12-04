@@ -1,4 +1,4 @@
-# Antigravity cho Android v2.4.7
+# Antigravity cho Android v2.4.8
 
 ## Danh sách gói phát hành
 
@@ -7,6 +7,18 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Bản tiêu chuẩn giữ nguyên cơ chế kiểm tra tài khoản của Google. |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Bản bỏ qua kiểm tra điều kiện tài khoản/vùng (yêu cầu VPN/tunnel nếu cần). |
 | **`SHA256SUMS.txt`** | — | — | Mã kiểm tra toàn vẹn SHA-256 cho các tệp APK. |
+
+---
+
+## Thay đổi & Sửa lỗi (v2.4.8)
+
+* **Nâng cấp lõi Antigravity & Web UI lên phiên bản 2.38.0:**
+  * Cập nhật nhị phân ARM64 `language_server` lên bản chính thức **2.38.0** (`2.38.0-6251994718011392`, build tag `go1.28-20261102-RC01`) cùng toàn bộ asset giao diện web, bộ icon `symbols-icons` và `workers/shiki_worker.js`.
+* **Cập nhật bộ vá nhị phân `modules/patches` tương thích 2.38.0:**
+  * Chuyển `crash_suppressor.py` sang quét động theo cấu trúc lệnh cho kiểm tra CPU ARMv8.0-A và thay tại chỗ 16 byte non-LSE cho 2 điểm preinit atomic, giữ nguyên lệnh phía sau `ret`.
+  * Cập nhật `sigill_handler.py` và `resolv_redirect.py` về `EXPECTED_COUNT = 1` phù hợp kiến trúc 1 Go runtime của bản 2.38.0, đồng thời xử lý `openat2` trả về `not_present` khi hàm này không còn trong nhị phân.
+* **Cập nhật `web/patch_main.py` cho `main.js` 2.38.0:**
+  * Vá lại đầy đủ **Desktop Mode**, **UI Scale**, đường dẫn mặc định `/storage/emulated/0/Documents` và thanh quick-jump của Folder Picker trên bundle 2.38.0.
 
 ---
 

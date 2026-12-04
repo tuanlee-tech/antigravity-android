@@ -22,11 +22,6 @@ def _patch_appearance(content: str) -> tuple[str, bool]:
         print("[web-patch] Desktop Mode and UI Scale already present in main.js")
         return content, True
 
-    hook_pattern = re.compile(
-        r'(var\s+[A-Za-z0-9_$]+=[A-Za-z0-9_$]+!==3,\s*[A-Za-z0-9_$]+=[A-Za-z0-9_$]+!==2,\s*[A-Za-z0-9_$]+=[A-Za-z0-9_$]+=>\s*[A-Za-z0-9_$]+=>\{.*?\};)'
-    )
-    hook_match = hook_pattern.search(content)
-
     theme_idx = content.find('{label:"Theme"')
     theme_match = None
     react_id = "A"
@@ -43,6 +38,18 @@ def _patch_appearance(content: str) -> tuple[str, bool]:
             react_id = theme_match.group(1)
             theme_comp = theme_match.group(2)
 
+    hook_match = None
+    hook_offset = 0
+    if theme_idx != -1:
+        hook_window_start = max(0, theme_idx - 400)
+        hook_window = content[hook_window_start:theme_idx]
+        hook_pattern = re.compile(
+            rf'return\s+{re.escape(react_id)}\.createElement\({re.escape(react_id)}\.Fragment,null,\s*'
+            rf'{re.escape(react_id)}\.createElement\([A-Za-z0-9_$]+,\{{title:"Appearance",id:"theme"'
+        )
+        hook_match = hook_pattern.search(hook_window)
+        hook_offset = hook_window_start
+
     if not hook_match or not theme_match:
         print(
             f"[web-patch] appearance patterns not matched: hook={bool(hook_match)}, theme={bool(theme_match)}",
@@ -50,7 +57,9 @@ def _patch_appearance(content: str) -> tuple[str, bool]:
         )
         return content, False
 
-    orig_hook = hook_match.group(1)
+    orig_hook = hook_match.group(0)
+    hook_abs_start = hook_offset + hook_match.start()
+    hook_abs_end = hook_offset + hook_match.end()
     injected_hook = (
         f"var [isDesktop,setIsDesktop]=(0,{react_id}.useState)(()=>{{"
         "try{if(window.Android&&typeof window.Android.isDesktopMode==='function')return window.Android.isDesktopMode();"
@@ -68,20 +77,17 @@ def _patch_appearance(content: str) -> tuple[str, bool]:
         + orig_hook
     )
 
-    item_comp = "v3"
-    switch_comp = "dX"
-    re_idx = content.find("rightElement:")
-    if re_idx != -1:
-        re_window = content[max(0, re_idx - 150):min(len(content), re_idx + 150)]
-        item_m = re.search(
-            r'([A-Za-z0-9_$]+)\.createElement\(([A-Za-z0-9_$]+),\{label:[^,]+,description:[^,]+,rightElement:',
-            re_window,
-        )
-        if item_m:
-            item_comp = item_m.group(2)
-        sw_m = re.search(r'rightElement:[A-Za-z0-9_$]+\.createElement\(([A-Za-z0-9_$]+),\{checked:', re_window)
-        if sw_m:
-            switch_comp = sw_m.group(1)
+    item_comp = "tU"
+    switch_comp = "wU"
+    item_m = re.search(
+        r'[A-Za-z0-9_$]+\.createElement\(([A-Za-z0-9_$]+),\{label:[^,]+,description:[^,]+,rightElement:',
+        content,
+    )
+    if item_m:
+        item_comp = item_m.group(1)
+    sw_m = re.search(r'rightElement:[A-Za-z0-9_$]+\.createElement\(([A-Za-z0-9_$]+),\{checked:', content)
+    if sw_m:
+        switch_comp = sw_m.group(1)
 
     orig_theme = theme_match.group(0)
     injected_theme = (
@@ -92,7 +98,7 @@ def _patch_appearance(content: str) -> tuple[str, bool]:
         + 'resolveOptionToDescription:v=>v===115?"115% (Mobile)":v+"%",onSelect:onUiScaleSelect})'
     )
 
-    content = content.replace(orig_hook, injected_hook, 1)
+    content = content[:hook_abs_start] + injected_hook + content[hook_abs_end:]
     content = content.replace(orig_theme, injected_theme, 1)
     print("[web-patch] Successfully patched Desktop Mode toggle and UI Scale selector into main.js")
     return content, True
@@ -103,28 +109,28 @@ def _patch_folder_picker(content: str) -> tuple[str, bool]:
         print("[web-patch] Folder picker Documents default & quick-jump bar already present in main.js")
         return content, True
 
-    # 1. Default initialPath in interactive folder picker feature (wqc) to /storage/emulated/0/Documents
+    # 1. Default initialPath in showInteractiveFolderPicker call to /storage/emulated/0/Documents
     init_pattern = re.compile(
-        r'(label:"Open Folder \(Interactive\)",id:"add-folder"[\s\S]{0,220}?initialPath:)([A-Za-z0-9_$]+)\?([A-Za-z0-9_$]+)\.fsPath:[A-Za-z0-9_$]+\?"C:/":"/"'
+        r'(\(\{initialPath:)([A-Za-z0-9_$]+)(,fetchDirectoryContents:)'
     )
     init_match = init_pattern.search(content)
     if not init_match:
         print("[web-patch] folder picker initialPath pattern not matched", file=sys.stderr)
         return content, False
 
-    b_var = init_match.group(2)
+    path_arg = init_match.group(2)
     initial_expr = (
-        f'((u)=>{{var p=typeof u==="string"?u.replace(/^file:\\/\\//,""):u?.fsPath;'
-        f'return p&&!p.startsWith("/data/")?p:"/storage/emulated/0/Documents"}})({b_var})'
+        f'((p)=>p&&p!=="/"&&!p.startsWith("/data/")?p:"/storage/emulated/0/Documents")({path_arg})'
     )
     content = (
         content[:init_match.start()]
         + init_match.group(1)
         + initial_expr
+        + init_match.group(3)
         + content[init_match.end():]
     )
 
-    # 2. Fallback in iqb when /storage/emulated/0/Documents read fails + quick-jump bar in $K title
+    # 2. Fallback in iqb/PNc when /storage/emulated/0/Documents read fails + quick-jump bar in title
     iqb_head_pattern = re.compile(
         r'var\s+([A-Za-z0-9_$]+)=\(\{isOpen:([A-Za-z0-9_$]+),initialPath:([A-Za-z0-9_$]+),'
         r'onSelectFolder:([A-Za-z0-9_$]+),onClose:([A-Za-z0-9_$]+),fetchDirectoryContents:([A-Za-z0-9_$]+),'
@@ -149,18 +155,18 @@ def _patch_folder_picker(content: str) -> tuple[str, bool]:
 
     # Patch fallback on read error when Documents doesn't exist
     catch_pattern = re.compile(
-        r'\.catch\(([A-Za-z0-9_$]+)=>\{([A-Za-z0-9_$]+)&&\(([A-Za-z0-9_$]+)\("directory_read_failed",\1 instanceof Error\?`Failed to fetch directory contents: \$\{\1\.message\}`:\s*\1\),([A-Za-z0-9_$]+)\(\[\]\),([A-Za-z0-9_$]+)\(!1\)\)\}\)'
+        r'\.catch\(([A-Za-z0-9_$]+)=>\{([A-Za-z0-9_$]+)&&\(([A-Za-z0-9_$]+)\(("directory_read_failed"|[A-Za-z0-9_$]+\.DIRECTORY_READ_FAILED),\1 instanceof Error\?`Failed to fetch directory contents: \$\{\1\.message\}`:\s*\1\),([A-Za-z0-9_$]+)\(\[\]\),([A-Za-z0-9_$]+)\(!1\)\)\}\)'
     )
     catch_match = catch_pattern.search(iqb_window)
     if not catch_match:
         print("[web-patch] folder picker catch block not matched", file=sys.stderr)
         return content, False
 
-    err_v, guard_v, rec_v, set_items_v, set_load_v = catch_match.groups()
+    err_v, guard_v, rec_v, err_code, set_items_v, set_load_v = catch_match.groups()
     catch_repl = (
         f'.catch({err_v}=>{{{guard_v}&&({path_var}==="/storage/emulated/0/Documents"?'
         f'({set_path_var}("/storage/emulated/0"),{set_input_var}("/storage/emulated/0/")):'
-        f'({rec_v}("directory_read_failed",{err_v} instanceof Error?`Failed to fetch directory contents: ${{{err_v}.message}}`:{err_v}),'
+        f'({rec_v}({err_code},{err_v} instanceof Error?`Failed to fetch directory contents: ${{{err_v}.message}}`:{err_v}),'
         f'{set_items_v}([]),{set_load_v}(!1)))}})'
     )
     iqb_window = iqb_window[:catch_match.start()] + catch_repl + iqb_window[catch_match.end():]

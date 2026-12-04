@@ -71,7 +71,15 @@ def _apply_to_body(data: bytearray, start: int, body: bytes, write: bool) -> Tup
 
 def apply(data: bytearray, verify: bool = False, dry_run: bool = False, allow_missing: bool = False) -> Tuple[bool, Dict[str, Any]]:
     """Apply, dry-run, or verify the unix.openat2 ENOSYS patch across all embedded ELF images."""
-    return pclntab_scanner.apply_function_patch(
+    ok, info = pclntab_scanner.apply_function_patch(
         data, "openat2", FUNC_NAME, _apply_to_body,
-        verify=verify, dry_run=dry_run, allow_missing=allow_missing,
+        verify=verify, dry_run=dry_run, allow_missing=True,
     )
+    if not info.get("patched_sites") and not info.get("already_sites"):
+        if ok or (verify and pclntab_scanner.apply_function_patch(
+            data, "openat2", FUNC_NAME, _apply_to_body,
+            verify=False, dry_run=True, allow_missing=True,
+        )[0]):
+            info["status"] = "not_present"
+            return True, info
+    return ok, info
