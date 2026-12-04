@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. v2.4.8)'
+        description: 'Release Tag (e.g. v2.4.9)'
         required: false
-        default: 'v2.4.8'
+        default: 'v2.4.9'
       draft:
         description: 'Create Draft Release'
         type: boolean
@@ -148,6 +148,7 @@ jobs:
 
             ### Key Highlights in this Release
 
+            * **Fresh Repo List on Repeat `/github-clone` Calls (v2.4.9):** Updated `modules/core/seed/skills/github-clone/SKILL.md` to enforce running `gh repo list` live on every `/github-clone` invocation within the same conversation instead of reusing stale repository lists from earlier turns.
             * **Antigravity Core & Web UI 2.38.0 Upgrade (v2.4.8):** Upgrades the embedded ARM64 `language_server` (`go1.28-20261102-RC01`) and web frontend assets (including `symbols-icons` and `shiki_worker.js`) to official **2.38.0**, alongside updated ARM64 binary patches (`crash_suppressor`, `sigill_handler`, `resolv_redirect`, `openat2`) and `web/patch_main.py` patterns for Desktop Mode, UI Scale, and the `/storage/emulated/0/Documents` folder picker.
             * **Background Agent Completion & Input Notifications (v2.4.7):** Native `AgentStatusWatcher` + `AgentNotifier` (`agy_agent_alerts` high-importance channel) plus a token-verified `window.Notification` bridge (`notifyAgentEvent`) deliver system notifications when an agent finishes or requires user approval/input—even on the home screen or in another app—with Android 13+ `POST_NOTIFICATIONS` permission handling and tap-to-open back into `MainActivity`.
             * **Compact Mobile Login Form (v2.4.7):** Constrains `.entrance-auth-panel`, `.entrance-title`, `[class~="w-[480px]"]` (`calc(100vw - 40px)`, `max-width: 340px`), and `#advanced-sso-panel` on mobile viewports so the login/onboarding card stays cleanly inside the screen without affecting Desktop Mode.

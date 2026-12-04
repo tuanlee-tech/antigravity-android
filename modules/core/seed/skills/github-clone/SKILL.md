@@ -14,11 +14,20 @@ user can browse, filter, and clone GitHub repositories into
 `/storage/emulated/0/Documents/<repo>` and automatically add them to the
 Projects sidebar without typing long URLs or paths on mobile.
 
+> **CRITICAL — Always Fetch Live (Never Cache in Conversation):**
+> On **every** `/github-clone` invocation — including repeat calls within the
+> same conversation — you **MUST** execute Step 2 (`gh repo list`) fresh in the
+> current turn before calling `ask_question`. **NEVER** reuse, copy, or infer
+> repository lists from earlier turns in the conversation history, because the
+> user may have created or pushed new repositories since the previous call.
+
 ---
 
 ## Step 1: Fast Tool & Auth Check (Single Command)
 
-Check `git`, `gh`, and current GitHub login status in one call:
+Check `git`, `gh`, and current GitHub login status in one call (you may skip
+redundant checks only if already verified in this conversation, but **never**
+skip Step 2):
 ```bash
 command -v git >/dev/null 2>&1 || { echo "NEED_GIT"; exit 0; }
 command -v gh >/dev/null 2>&1  || { echo "NEED_GH"; exit 0; }
@@ -30,9 +39,11 @@ GODEBUG=netdns=cgo gh auth status 2>&1 || echo "NEED_AUTH"
 
 ---
 
-## Step 2: Fetch Recent Repositories
+## Step 2: Fetch Recent Repositories (Always Run Fresh)
 
-Run a single command to list the user's top 10 recently updated repositories:
+Even if `/github-clone` was already run earlier in this conversation, **always**
+run this command fresh in the current turn to fetch the user's top 10 recently
+updated repositories (do **not** rely on earlier chat output):
 ```bash
 GODEBUG=netdns=cgo gh repo list --limit 10 \
   --json nameWithOwner,isPrivate,defaultBranchRef \
@@ -43,7 +54,7 @@ GODEBUG=netdns=cgo gh repo list --limit 10 \
 
 ## Step 3: Interactive Selection (`ask_question` Grill-Me Flow)
 
-Present the repositories in `ask_question`, appending two discovery actions:
+Present the repositories strictly from the **fresh Step 2 output of the current turn** in `ask_question`, appending two discovery actions:
 - `<owner>/<repo> [<branch> • Private|Public]` (top repos, most recently pushed first)
 - `Search / Filter by keyword or organization`
 - `Enter a custom GitHub URL`

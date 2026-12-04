@@ -1,4 +1,4 @@
-# Antigravity cho Android v2.4.8
+# Antigravity cho Android v2.4.9
 
 ## Danh sách gói phát hành
 
@@ -7,6 +7,13 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Bản tiêu chuẩn giữ nguyên cơ chế kiểm tra tài khoản của Google. |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Bản bỏ qua kiểm tra điều kiện tài khoản/vùng (yêu cầu VPN/tunnel nếu cần). |
 | **`SHA256SUMS.txt`** | — | — | Mã kiểm tra toàn vẹn SHA-256 cho các tệp APK. |
+
+---
+
+## Thay đổi & Sửa lỗi (v2.4.9)
+
+* **Sửa lỗi skill `/github-clone` dùng lại danh sách repo cũ trong cùng hội thoại:**
+  * Bổ sung quy tắc bắt buộc chạy lại `gh repo list` trực tiếp ở mỗi lần gọi `/github-clone` trong `modules/core/seed/skills/github-clone/SKILL.md`, không dùng lại danh sách repo cũ từ lịch sử chat khi người dùng vừa tạo hoặc đẩy repo mới.
 
 ---
 
