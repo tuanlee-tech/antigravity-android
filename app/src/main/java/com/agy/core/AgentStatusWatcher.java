@@ -191,13 +191,18 @@ public final class AgentStatusWatcher {
                             continue;
                         }
                         int stepIndex = ws.optInt("stepIndex", i);
+                        String trajectoryId = entry.optString("trajectoryId", "");
                         String stepKey = cascadeId + ":" + stepIndex;
                         currentWaitingKeys.add(stepKey);
                         if (notifiedWaitingSteps.add(stepKey)
                                 && hasBaseline && !CoreRuntimeState.appInForeground) {
-                            String[] msg = describeWaitingStep(ws.optJSONObject("step"), summary);
+                            JSONObject stepObj = ws.optJSONObject("step");
+                            String[] msg = describeWaitingStep(stepObj, summary);
+                            String interactionType = detectInteractionType(stepObj);
+                            AgentNotifier.WaitingContext waiting = new AgentNotifier.WaitingContext(
+                                    cascadeId, trajectoryId, stepIndex, interactionType);
                             AgentNotifier.notifyActionRequired(
-                                    appContext, cascadeId, stepKey, msg[0], msg[1], false);
+                                    appContext, waiting, stepKey, msg[0], msg[1], false);
                         }
                     }
                 }
@@ -262,6 +267,16 @@ public final class AgentStatusWatcher {
             return new String[]{title, body};
         }
 
+        JSONObject perm = step.optJSONObject("permission");
+        if (perm != null) {
+            title = "Agent xin cấp quyền";
+            String desc = perm.optString("description", "").trim();
+            if (!desc.isEmpty()) {
+                body = desc;
+            }
+            return new String[]{title, body};
+        }
+
         JSONObject meta = step.optJSONObject("metadata");
         if (meta != null) {
             String toolSummary = meta.optString("toolSummary", "").trim();
@@ -270,5 +285,24 @@ public final class AgentStatusWatcher {
             }
         }
         return new String[]{title, body};
+    }
+
+    private static String detectInteractionType(JSONObject step) {
+        if (step == null) {
+            return "";
+        }
+        if (step.optJSONObject("askQuestion") != null) {
+            return "askQuestion";
+        }
+        if (step.optJSONObject("runCommand") != null) {
+            return "runCommand";
+        }
+        if (step.optJSONObject("openBrowserUrl") != null) {
+            return "openBrowserUrl";
+        }
+        if (step.optJSONObject("permission") != null) {
+            return "permission";
+        }
+        return "";
     }
 }

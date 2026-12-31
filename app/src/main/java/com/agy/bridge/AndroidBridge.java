@@ -107,6 +107,92 @@ public final class AndroidBridge {
         com.agy.core.AgentNotifier.notifyFromWeb(appContext, title, body, tag, silent);
     }
 
+    @JavascriptInterface
+    public void onNativeBridgeReady(String token) {
+        if (!matchesNativeBridgeToken(token)) {
+            return;
+        }
+        final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+        if (act != null) {
+            act.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    act.onNativeBridgeReady();
+                }
+            });
+        }
+    }
+
+    @JavascriptInterface
+    public void startVoiceInput(String token) {
+        if (!matchesNativeBridgeToken(token)) {
+            return;
+        }
+        final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+        if (act != null) {
+            act.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    act.launchVoiceInput(false);
+                }
+            });
+        }
+    }
+
+    @JavascriptInterface
+    public void haptic(final String style) {
+        final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+        if (act != null) {
+            act.performHaptic(style);
+        }
+    }
+
+    @JavascriptInterface
+    public void openRemoteConsole(String token, final String pathOrUrl) {
+        if (!matchesNativeBridgeToken(token)) {
+            return;
+        }
+        final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+        if (act != null) {
+            act.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    act.openRemoteConsole(pathOrUrl);
+                }
+            });
+        }
+    }
+
+    @JavascriptInterface
+    public boolean canUseBiometricLock() {
+        final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+        if (act != null) {
+            return act.canUseBiometricLock();
+        }
+        return com.agy.security.BiometricGate.isDeviceSecure(appContext);
+    }
+
+    @JavascriptInterface
+    public boolean isBiometricLockEnabled() {
+        return com.agy.security.BiometricLockPrefs.isEnabled(appContext);
+    }
+
+    @JavascriptInterface
+    public boolean setBiometricLockEnabled(String token, final boolean enabled) {
+        if (!matchesNativeBridgeToken(token)) {
+            return false;
+        }
+        final MainActivity act = activityRef != null ? activityRef.get() : MainActivity.activeActivity;
+        if (act != null) {
+            return act.setBiometricLockEnabled(enabled);
+        }
+        if (enabled && !com.agy.security.BiometricGate.isDeviceSecure(appContext)) {
+            return false;
+        }
+        com.agy.security.BiometricLockPrefs.setEnabled(appContext, enabled);
+        return true;
+    }
+
     // Native-only helpers used while preparing the trusted app document.
     public boolean isEngineReady() {
         return engine.isReady();

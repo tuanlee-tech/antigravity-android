@@ -25,6 +25,7 @@ src/core/endpoints.js
 src/core/fetch-rewrite.js
 src/core/dialog-bridge.js
 src/core/notification-bridge.js
+src/core/native-os-bridge.js
 src/core/public-api.js
 
 bundle iife patches/web_optimizations.js
@@ -32,6 +33,7 @@ src/patches/web_optimizations/taps.js
 src/patches/web_optimizations/viewport.js
 src/patches/web_optimizations/gpu.js
 src/patches/web_optimizations/ui_polish.js
+src/patches/web_optimizations/mobile_official_ui.js
 src/patches/web_optimizations/public-api.js
 
 bundle iife patches/touch_model_menu.js

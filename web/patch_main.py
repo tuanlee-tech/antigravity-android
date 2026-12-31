@@ -18,8 +18,8 @@ import sys
 
 
 def _patch_appearance(content: str) -> tuple[str, bool]:
-    if "Desktop Mode" in content and "UI Scale" in content:
-        print("[web-patch] Desktop Mode and UI Scale already present in main.js")
+    if "Desktop Mode" in content and "UI Scale" in content and "App Lock" in content and "Remote Agents" in content:
+        print("[web-patch] Desktop Mode, UI Scale, App Lock, and Remote Agents already present in main.js")
         return content, True
 
     theme_idx = content.find('{label:"Theme"')
@@ -74,6 +74,12 @@ def _patch_appearance(content: str) -> tuple[str, bool]:
         f"var onUiScaleSelect=(0,{react_id}.useCallback)(v=>{{"
         "setUiScale(v);try{localStorage.setItem('ag_ui_scale',String(v));"
         "if(typeof window.__agApplyUiScale==='function')window.__agApplyUiScale(v)}catch(_){}},[]);"
+        "var canAppLock=(()=>{try{return !!(window.Android&&typeof window.Android.canUseBiometricLock==='function'&&window.Android.canUseBiometricLock())}catch(_){return !1}})();"
+        f"var [appLock,setAppLock]=(0,{react_id}.useState)(()=>{{"
+        "try{return !!(window.Android&&typeof window.Android.isBiometricLockEnabled==='function'&&window.Android.isBiometricLockEnabled())}catch(_){return !1}});"
+        f"var onAppLockToggle=(0,{react_id}.useCallback)(v=>{{"
+        "try{var t=window.__AG_NATIVE_BRIDGE_TOKEN__||'';"
+        "if(window.Android&&typeof window.Android.setBiometricLockEnabled==='function'){var ok=window.Android.setBiometricLockEnabled(t,v);setAppLock(ok?v:!1)}}catch(_){}},[]);"
         + orig_hook
     )
 
@@ -96,11 +102,16 @@ def _patch_appearance(content: str) -> tuple[str, bool]:
         + f'rightElement:{react_id}.createElement({switch_comp},{{checked:isDesktop,onCheckedChange:onDesktopToggle}})}})'
         + f',{react_id}.createElement({theme_comp},{{label:"UI Scale",value:uiScale,options:[100,115,125,140],'
         + 'resolveOptionToDescription:v=>v===115?"115% (Mobile)":v+"%",onSelect:onUiScaleSelect})'
+        + f',canAppLock&&{react_id}.createElement({item_comp},{{label:"App Lock",description:"Require fingerprint or screen lock when opening Antigravity",'
+        + f'rightElement:{react_id}.createElement({switch_comp},{{checked:appLock,onCheckedChange:onAppLockToggle}})}})'
+        + f',{react_id}.createElement({item_comp},{{label:"Remote Agents & PC Control",description:"Open official Antigravity cloud & desktop Remote Control",'
+        + f'rightElement:{react_id}.createElement("button",{{type:"button",className:"px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground",'
+        + 'onClick:()=>{try{var t=window.__AG_NATIVE_BRIDGE_TOKEN__||"";if(window.Android&&typeof window.Android.openRemoteConsole==="function")window.Android.openRemoteConsole(t,"");else window.open("https://antigravity.google.com","_blank","noopener")}catch(_){}}},"Open")})'
     )
 
     content = content[:hook_abs_start] + injected_hook + content[hook_abs_end:]
     content = content.replace(orig_theme, injected_theme, 1)
-    print("[web-patch] Successfully patched Desktop Mode toggle and UI Scale selector into main.js")
+    print("[web-patch] Successfully patched Desktop Mode, UI Scale, App Lock, and Remote Agents into main.js")
     return content, True
 
 

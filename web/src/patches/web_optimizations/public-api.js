@@ -13,5 +13,6 @@ installTaps(doc);
 installViewport(global, doc);
 installGpu(doc);
 installUiPolish(doc);
+installMobileOfficialUi(doc);
 
 global.__agWebOptimizations = { installed: true };

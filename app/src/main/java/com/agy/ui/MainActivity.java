@@ -7,9 +7,11 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -18,7 +20,12 @@ import android.content.ClipData;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +36,8 @@ import com.agy.core.CoreServiceLauncher;
 import com.agy.oauth.OAuthManager;
 import com.agy.oauth.OAuthTokenStore;
 import com.agy.runtime.RuntimeManager;
+import com.agy.security.BiometricGate;
+import com.agy.security.BiometricLockPrefs;
 import com.agy.shell.ShizukuBridge;
 import com.agy.theme.ThemeManager;
 import com.agy.ui.lifecycle.AppLifecycle;
@@ -38,6 +47,7 @@ import com.agy.ui.splash.SplashController;
 import com.agy.ui.webview.AgyWebChromeClient;
 import com.agy.ui.webview.DesktopModePrefs;
 import com.agy.ui.webview.WebViewHost;
+import com.agy.util.HapticHelper;
 import com.agy.util.SensitiveDataRedactor;
 import com.agy.util.ViewParams;
 
@@ -48,6 +58,14 @@ import com.agy.util.ViewParams;
  */
 public class MainActivity extends Activity
         implements WebViewHost.Listener, AgyWebChromeClient.FileChooserCallback {
+
+    public static final String EXTRA_QUICK_ACTION = "com.agy.extra.QUICK_ACTION";
+    public static final String EXTRA_PREFILL_TEXT = "com.agy.extra.PREFILL_TEXT";
+    public static final String EXTRA_CASCADE_ID = "com.agy.extra.CASCADE_ID";
+
+    public static final int REQUEST_DIR_CHOOSER = 2002;
+    public static final int REQUEST_VOICE_INPUT = 2003;
+    public static final int REQUEST_BIOMETRIC_UNLOCK = 2004;
 
     private static final String TAG = "MainActivity";
     private static final int REQUEST_STORAGE = 100;
@@ -69,6 +87,14 @@ public class MainActivity extends Activity
     private WebViewHost webViewHost;
     private SplashController splash;
     private FrameLayout rootLayout;
+    private final NativeActionDispatcher actionDispatcher = new NativeActionDispatcher();
+    private View lockOverlay;
+    private boolean appLocked = false;
+    private boolean authInFlight = false;
+    private CancellationSignal authSignal;
+    private boolean pendingVoiceLaunch = false;
+    private boolean pendingVoiceAutoSubmit = false;
+    private boolean nativeBridgeReady = false;
 
     private boolean appLoaded = false;
     private boolean activityResumed = false;
@@ -154,6 +180,7 @@ public class MainActivity extends Activity
         setContentView(rootLayout);
 
         rootLayout.addView(webViewHost.getWebView(), ViewParams.full());
+        actionDispatcher.attachWebView(webViewHost.getWebView());
 
         splash = new SplashController(this, themeManager, rootLayout);
         splash.setRetryListener(this::retryCore);
@@ -161,6 +188,14 @@ public class MainActivity extends Activity
         splash.loadInitial();
 
         splash.installExitAnimation(this);
+
+        if (BiometricLockPrefs.isEnabled(this) && BiometricGate.isDeviceSecure(this)) {
+            appLocked = true;
+            showLockOverlay();
+        }
+
+        ShortcutRegistrar.register(this);
+        handleIncomingIntent(getIntent());
 
         splashDeadline = System.currentTimeMillis() + SPLASH_TIMEOUT_MS;
         requestStoragePermissions();
@@ -239,6 +274,14 @@ public class MainActivity extends Activity
         if (androidBridge != null) {
             androidBridge.setActivity(null);
         }
+        if (authSignal != null) {
+            try {
+                authSignal.cancel();
+            } catch (Throwable ignored) {
+            }
+            authSignal = null;
+        }
+        actionDispatcher.detachWebView();
         if (rootLayout != null) {
             rootLayout.removeAllViews();
         }
@@ -269,6 +312,7 @@ public class MainActivity extends Activity
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        handleIncomingIntent(intent);
     }
 
     @Override
@@ -291,6 +335,9 @@ public class MainActivity extends Activity
     @Override
     protected void onStop() {
         super.onStop();
+        if (BiometricLockPrefs.isEnabled(this)) {
+            BiometricLockPrefs.recordBackgrounded(this);
+        }
         com.agy.theme.LauncherIconSwitcher.onAppBackgrounded(this);
     }
 
@@ -305,6 +352,15 @@ public class MainActivity extends Activity
             AppLifecycle.resume(webViewHost.getWebView());
         }
         refreshTheme();
+        if (BiometricLockPrefs.shouldRelockAfterBackground(this) && BiometricGate.isDeviceSecure(this)) {
+            appLocked = true;
+            showLockOverlay();
+        }
+        if (appLocked) {
+            triggerBiometricUnlock();
+        } else {
+            maybeFlushPendingVoiceLaunch();
+        }
         handler.removeCallbacks(pollServer);
         handler.post(pollServer);
     }
@@ -444,7 +500,186 @@ public class MainActivity extends Activity
         }
     }
 
-    public static final int REQUEST_DIR_CHOOSER = 2002;
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        try {
+            String quickAction = intent.getStringExtra(EXTRA_QUICK_ACTION);
+            if (quickAction != null && !quickAction.trim().isEmpty()) {
+                intent.removeExtra(EXTRA_QUICK_ACTION);
+                String qa = quickAction.trim();
+                JSONObject action = new JSONObject().put("type", qa);
+                actionDispatcher.enqueue(action);
+                if ("voice_run".equals(qa)) {
+                    pendingVoiceLaunch = true;
+                    pendingVoiceAutoSubmit = false;
+                    maybeFlushPendingVoiceLaunch();
+                }
+            }
+            String prefill = intent.getStringExtra(EXTRA_PREFILL_TEXT);
+            if (prefill != null && !prefill.trim().isEmpty()) {
+                intent.removeExtra(EXTRA_PREFILL_TEXT);
+                actionDispatcher.enqueue(new JSONObject()
+                        .put("type", "prefill_prompt")
+                        .put("text", prefill));
+            }
+            String cascadeId = intent.getStringExtra(EXTRA_CASCADE_ID);
+            if (cascadeId != null && !cascadeId.trim().isEmpty()) {
+                intent.removeExtra(EXTRA_CASCADE_ID);
+                actionDispatcher.enqueue(new JSONObject()
+                        .put("type", "open_conversation")
+                        .put("cascadeId", cascadeId.trim()));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed to parse incoming intent: " + t.getMessage());
+        }
+    }
+
+    public void onNativeBridgeReady() {
+        nativeBridgeReady = true;
+        actionDispatcher.setWebReady(true);
+        actionDispatcher.flush();
+        maybeFlushPendingVoiceLaunch();
+    }
+
+    public void launchVoiceInput(boolean autoSubmit) {
+        if (appLocked) {
+            pendingVoiceLaunch = true;
+            pendingVoiceAutoSubmit = autoSubmit;
+            return;
+        }
+        pendingVoiceLaunch = false;
+        pendingVoiceAutoSubmit = autoSubmit;
+        VoiceInputHelper.launch(this, REQUEST_VOICE_INPUT, "Speak your Antigravity prompt...");
+    }
+
+    private void maybeFlushPendingVoiceLaunch() {
+        if (pendingVoiceLaunch && !appLocked && activityResumed && nativeBridgeReady) {
+            launchVoiceInput(pendingVoiceAutoSubmit);
+        }
+    }
+
+    public void performHaptic(String style) {
+        View anchor = rootLayout != null ? rootLayout : getWindow().getDecorView();
+        HapticHelper.perform(anchor, this, style);
+    }
+
+    public void openRemoteConsole(String pathOrUrl) {
+        boolean dark = themeManager != null && themeManager.isDark();
+        RemoteLauncher.open(this, pathOrUrl, dark);
+    }
+
+    public boolean canUseBiometricLock() {
+        return BiometricGate.isDeviceSecure(this);
+    }
+
+    public boolean isBiometricLockEnabled() {
+        return BiometricLockPrefs.isEnabled(this);
+    }
+
+    public boolean setBiometricLockEnabled(boolean enabled) {
+        if (enabled && !BiometricGate.isDeviceSecure(this)) {
+            return false;
+        }
+        BiometricLockPrefs.setEnabled(this, enabled);
+        if (!enabled) {
+            BiometricLockPrefs.clearBackgroundTimestamp(this);
+            appLocked = false;
+            hideLockOverlay();
+        }
+        return true;
+    }
+
+    private void showLockOverlay() {
+        if (rootLayout == null) {
+            return;
+        }
+        if (lockOverlay == null) {
+            boolean dark = themeManager != null && themeManager.isDark();
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setGravity(Gravity.CENTER);
+            panel.setBackgroundColor(themeManager != null ? themeManager.getBackgroundColor()
+                    : (dark ? 0xFF0E1014 : 0xFFFFFFFF));
+            panel.setClickable(true);
+            panel.setFocusable(true);
+
+            TextView title = new TextView(this);
+            title.setText("Antigravity is locked");
+            title.setTextSize(20f);
+            title.setTextColor(dark ? 0xFFE6E9F0 : 0xFF111318);
+            title.setGravity(Gravity.CENTER);
+
+            TextView subtitle = new TextView(this);
+            subtitle.setText("Verify your identity to continue");
+            subtitle.setTextSize(14f);
+            subtitle.setTextColor(dark ? 0xFF8B95A7 : 0xFF64748B);
+            subtitle.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = 12;
+            subLp.bottomMargin = 32;
+
+            Button unlockBtn = new Button(this);
+            unlockBtn.setText("Unlock");
+            unlockBtn.setAllCaps(false);
+            unlockBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    triggerBiometricUnlock();
+                }
+            });
+
+            panel.addView(title);
+            panel.addView(subtitle, subLp);
+            panel.addView(unlockBtn);
+            lockOverlay = panel;
+            rootLayout.addView(lockOverlay, ViewParams.full());
+        } else {
+            lockOverlay.setVisibility(View.VISIBLE);
+            lockOverlay.bringToFront();
+        }
+    }
+
+    private void hideLockOverlay() {
+        if (lockOverlay != null) {
+            lockOverlay.setVisibility(View.GONE);
+        }
+    }
+
+    private void triggerBiometricUnlock() {
+        if (authInFlight || !appLocked) {
+            return;
+        }
+        authInFlight = true;
+        authSignal = BiometricGate.authenticate(this, REQUEST_BIOMETRIC_UNLOCK,
+                new BiometricGate.Callback() {
+                    @Override
+                    public void onSuccess() {
+                        authInFlight = false;
+                        authSignal = null;
+                        appLocked = false;
+                        BiometricLockPrefs.clearBackgroundTimestamp(MainActivity.this);
+                        hideLockOverlay();
+                        maybeFlushPendingVoiceLaunch();
+                    }
+
+                    @Override
+                    public void onFailed(String reason) {
+                        authInFlight = false;
+                        authSignal = null;
+                        showLockOverlay();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        authInFlight = false;
+                        authSignal = null;
+                        showLockOverlay();
+                    }
+                });
+    }
 
     public void launchDirectoryPicker() {
         try {
@@ -471,6 +706,28 @@ public class MainActivity extends Activity
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_BIOMETRIC_UNLOCK) {
+            authInFlight = false;
+            authSignal = null;
+            if (resultCode == RESULT_OK) {
+                appLocked = false;
+                BiometricLockPrefs.clearBackgroundTimestamp(this);
+                hideLockOverlay();
+                maybeFlushPendingVoiceLaunch();
+            } else {
+                showLockOverlay();
+            }
+            return;
+        }
+        if (requestCode == REQUEST_VOICE_INPUT) {
+            String spoken = VoiceInputHelper.extractText(resultCode, data);
+            if (spoken != null && webViewHost != null && webViewHost.getWebView() != null) {
+                NativeActionDispatcher.dispatchVoiceResult(
+                        webViewHost.getWebView(), spoken, pendingVoiceAutoSubmit);
+            }
+            pendingVoiceAutoSubmit = false;
+            return;
+        }
         if (requestCode == REQUEST_DIR_CHOOSER) {
             String realPath = null;
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {

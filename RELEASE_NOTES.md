@@ -1,4 +1,4 @@
-# Antigravity cho Android v2.4.9
+# Antigravity cho Android v2.5.0
 
 ## Danh sách gói phát hành
 
@@ -7,6 +7,28 @@
 | **`antigravity.apk`** | `com.agy` | 45157 | Bản tiêu chuẩn giữ nguyên cơ chế kiểm tra tài khoản của Google. |
 | **`antigravity-region-bypass.apk`** | `com.agy` | 45157 | Bản bỏ qua kiểm tra điều kiện tài khoản/vùng (yêu cầu VPN/tunnel nếu cần). |
 | **`SHA256SUMS.txt`** | — | — | Mã kiểm tra toàn vẹn SHA-256 cho các tệp APK. |
+
+---
+
+## Thay đổi & Nâng cấp lớn (v2.5.0) — Trải nghiệm Native Official trên Android 10+
+
+### 1. Tích hợp Native Android OS chuẩn bản chính thức
+* **Thông báo 2 kênh riêng (`Needs you` & `Finished runs`):** Ẩn nội dung nhạy cảm ở màn hình khóa (`VISIBILITY_PRIVATE`), chạm mở thẳng đúng cuộc hội thoại (`EXTRA_CASCADE_ID`).
+* **Trả lời nhanh & Duyệt 1 chạm trên thông báo:** Hỗ trợ `RemoteInput` để nhắn tiếp/trả lời câu hỏi agent ngay trên thanh thông báo và nút **Approve / Deny** trực tiếp cho lệnh `runCommand`, `openBrowserUrl`, `permission`.
+* **Quick Settings Tiles & Dynamic Shortcuts:** Thêm 2 nút trên thanh Quick Settings (**New run**, **Voice run**) và 3 shortcut nhấn giữ icon (**New run**, **Voice run**, **Remote & PC**).
+* **Share Sheet & Ask Antigravity:** Nhận văn bản, ảnh, tệp từ ứng dụng khác (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`) và mục **Ask Antigravity** khi bôi đen chữ (`ACTION_PROCESS_TEXT`).
+* **Voice Dictation Native:** Nhập giọng nói qua `RecognizerIntent` với nút micro tích hợp ngay trên ô nhập chat ở chế độ mobile.
+* **Khóa sinh trắc học / màn hình (App Lock):** Tương thích Android 10 (`setDeviceCredentialAllowed`), Android 11+ (`setAllowedAuthenticators`) và Android 7–9 (`KeyguardManager`), bật/tắt ngay trong *Settings → Appearance*.
+* **Haptic Feedback & Edge-to-Edge Android 10:** Rung tinh tế khi bấm duyệt/gửi lệnh và tắt lớp phủ tương phản thanh điều hướng (`setNavigationBarContrastEnforced(false)`) trên Android 10+.
+
+### 2. Giao diện Mobile Material 3 & Live Status Dashboard
+* **Mobile Mission Bar nổi gọn nhẹ:** Cho phép thu gọn, hiển thị số lượng tác vụ **`Needs you`** / **`Running`** theo thời gian thực và mở nhanh **Agent Dashboard Sheet** với bộ lọc *All / Needs you / Running / Idle*.
+* **Tinh chỉnh cảm ứng & Foldable/Tablet (600dp+):** Chừa khoảng trống cho nút micro không đè chữ, sheet tự căn giữa hợp lý trên màn hình lớn.
+
+### 3. Chế độ lai Hybrid (Local Phone ↔ Official Cloud & PC Remote Control)
+* **Devices Switcher 1 chạm:** Chuyển nhanh giữa **Phone** (lõi cục bộ offline/on-device `2.38.0`) và **Cloud / PC** (mở `https://antigravity.google.com` qua Chrome Custom Tab theo đúng giao diện Dark/Light để giữ Google Sign-In và WebRTC đầy đủ).
+* **Hỗ trợ Deep Links:** Bắt `antigravity://new`, `antigravity://voice`, `antigravity://remote`, `antigravity://r/...` và liên kết `https://antigravity.google[.com]/r/` & `/remote/` (không bị lặp intent).
+* **Mục cài đặt `Remote Agents & PC Control`:** Có sẵn trong *Settings → Appearance* để mở nhanh từ cả chế độ Mobile và Desktop.
 
 ---
 
